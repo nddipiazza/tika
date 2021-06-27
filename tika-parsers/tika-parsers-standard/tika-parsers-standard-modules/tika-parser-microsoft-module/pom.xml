@@ -29,6 +29,13 @@
   <artifactId>tika-parser-microsoft-module</artifactId>
 
   <dependencies>
+
+    <dependency>
+      <groupId>com.github.devnied</groupId>
+      <artifactId>bit-lib4j</artifactId>
+      <version>1.5.2</version>
+    </dependency>
+
     <!-- needed for msg files -->
     <dependency>
       <groupId>${project.groupId}</groupId>

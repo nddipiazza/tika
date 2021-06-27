@@ -17,6 +17,14 @@
 
 package org.apache.tika.parser.microsoft.onenote;
 
+import fr.devnied.bitlib.BitUtils;
+import org.apache.commons.codec.binary.Hex;
+import org.apache.commons.io.EndianUtils;
+import org.apache.tika.exception.TikaException;
+import org.apache.tika.exception.TikaMemoryLimitException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -25,14 +33,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
-import org.apache.commons.codec.binary.Hex;
-import org.apache.commons.io.EndianUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import org.apache.tika.exception.TikaException;
-import org.apache.tika.exception.TikaMemoryLimitException;
 
 /**
  * This is the main class used during parsing. This will contain an offset position and end
@@ -45,7 +45,6 @@ import org.apache.tika.exception.TikaMemoryLimitException;
  * read until
  */
 class OneNotePtr {
-
     public static final long FOOTER_CONST = 0x8BC215C38233BA4BL;
     public static final String UNKNOWN = "unknown";
     public static final int IFNDF_GUID_LENGTH = 38; // 36 char guid with a { and a } char.
@@ -53,12 +52,7 @@ class OneNotePtr {
     private static final Logger LOG = LoggerFactory.getLogger(OneNoteParser.class);
     private static final byte[] IFNDF =
             new byte[]{60, 0, 105, 0, 102, 0, 110, 0, 100, 0, 102, 0, 62, 0};
-    private static final GUID FILE_DATA_STORE_OBJ_HEADER = new GUID(
-            new int[]{0xBD, 0xE3, 0x16, 0xE7, 0x26, 0x65, 0x45, 0x11, 0xA4, 0xC4, 0x8D, 0x4D, 0x0B,
-                    0x7A, 0x9E, 0xAC});
-    private static final GUID FILE_DATA_STORE_OBJ_FOOTER = new GUID(
-            new int[]{0x71, 0xFB, 0xA7, 0x22, 0x0F, 0x79, 0x4A, 0x0B, 0xBB, 0x13, 0x89, 0x92, 0x56,
-                    0x42, 0x6B, 0x24});
+    private static final String PACKAGE_STORAGE_FILE_FORMAT_GUID = "{638DE92F-A6D4-4BC1-9A36-B3FC2511A5B7}";
     int indentLevel = 0;
 
     long offset;
@@ -85,40 +79,60 @@ class OneNotePtr {
 
     public OneNoteHeader deserializeHeader() throws IOException, TikaException {
         OneNoteHeader data = new OneNoteHeader();
-        data.setGuidFileType(deserializeGUID()).setGuidFile(deserializeGUID())
-                .setGuidLegacyFileVersion(deserializeGUID()).setGuidFileFormat(deserializeGUID())
-                .setFfvLastCodeThatWroteToThisFile(deserializeLittleEndianInt())
-                .setFfvOldestCodeThatHasWrittenToThisFile(deserializeLittleEndianInt())
-                .setFfvNewestCodeThatHasWrittenToThisFile(deserializeLittleEndianInt())
-                .setFfvOldestCodeThatMayReadThisFile(deserializeLittleEndianInt())
-                .setFcrLegacyFreeChunkList(deserializeFileChunkReference64())
-                .setFcrLegacyTransactionLog(deserializeFileChunkReference64())
-                .setcTransactionsInLog(deserializeLittleEndianInt())
-                .setCbExpectedFileLength(deserializeLittleEndianInt())
-                .setRgbPlaceholder(deserializeLittleEndianLong())
-                .setFcrLegacyFileNodeListRoot(deserializeFileChunkReference64())
-                .setCbLegacyFreeSpaceInFreeChunkList(deserializeLittleEndianInt())
-                .setIgnoredZeroA(deserializeLittleEndianChar())
-                .setIgnoredZeroB(deserializeLittleEndianChar())
-                .setIgnoredZeroC(deserializeLittleEndianChar())
-                .setIgnoredZeroD(deserializeLittleEndianChar()).setGuidAncestor(deserializeGUID())
-                .setCrcName(deserializeLittleEndianInt())
-                .setFcrHashedChunkList(deserializeFileChunkReference64x32())
-                .setFcrTransactionLog(deserializeFileChunkReference64x32())
-                .setFcrFileNodeListRoot(deserializeFileChunkReference64x32())
-                .setFcrFreeChunkList(deserializeFileChunkReference64x32())
-                .setCbExpectedFileLength(deserializeLittleEndianLong())
-                .setCbFreeSpaceInFreeChunkList(deserializeLittleEndianLong())
-                .setGuidFileVersion(deserializeGUID())
-                .setnFileVersionGeneration(deserializeLittleEndianLong())
-                .setGuidDenyReadFileVersion(deserializeGUID())
-                .setGrfDebugLogFlags(deserializeLittleEndianInt())
-                .setFcrDebugLogA(deserializeFileChunkReference64x32())
-                .setFcrDebugLogB(deserializeFileChunkReference64x32())
-                .setBuildNumberCreated(deserializeLittleEndianInt())
-                .setBuildNumberLastWroteToFile(deserializeLittleEndianInt())
-                .setBuildNumberOldestWritten(deserializeLittleEndianInt())
-                .setBuildNumberNewestWritten(deserializeLittleEndianInt());
+        data.setGuidFileType(deserializeGUID())
+                .setGuidFile(deserializeGUID())
+                .setGuidLegacyFileVersion(deserializeGUID())
+                .setGuidFileFormat(deserializeGUID());
+        if (data.getGuidFileFormat().toString().equals(PACKAGE_STORAGE_FILE_FORMAT_GUID)) {
+            long rgbReserved = deserializeLittleEndianInt();
+            if (rgbReserved != 0) {
+                throw new TikaException("MS-ONESTORE 2.8.1 - rgbReserved must be 0.");
+            }
+            ByteBuffer ps = ByteBuffer.allocate(4);
+            deserializeBytes(ps);
+            BitUtils bitUtils = new BitUtils(ps.array());
+            int headerType = bitUtils.getNextInteger(2);
+            int compound = bitUtils.getNextInteger(1);
+            System.out.println(Integer.toBinaryString((ps.get(0) & 0xFF) + 0x100).substring(1));
+            System.out.println(Integer.toBinaryString((ps.get(1) & 0xFF) + 0x100).substring(1));
+            System.out.println(Integer.toBinaryString((ps.get(2) & 0xFF) + 0x100).substring(1));
+            System.out.println(Integer.toBinaryString((ps.get(3) & 0xFF) + 0x100).substring(1));
+            System.out.println("");
+        } else {
+            data.setFfvLastCodeThatWroteToThisFile(deserializeLittleEndianInt())
+                    .setFfvOldestCodeThatHasWrittenToThisFile(deserializeLittleEndianInt())
+                    .setFfvNewestCodeThatHasWrittenToThisFile(deserializeLittleEndianInt())
+                    .setFfvOldestCodeThatMayReadThisFile(deserializeLittleEndianInt())
+                    .setFcrLegacyFreeChunkList(deserializeFileChunkReference64())
+                    .setFcrLegacyTransactionLog(deserializeFileChunkReference64())
+                    .setcTransactionsInLog(deserializeLittleEndianInt())
+                    .setCbExpectedFileLength(deserializeLittleEndianInt())
+                    .setRgbPlaceholder(deserializeLittleEndianLong())
+                    .setFcrLegacyFileNodeListRoot(deserializeFileChunkReference64())
+                    .setCbLegacyFreeSpaceInFreeChunkList(deserializeLittleEndianInt())
+                    .setIgnoredZeroA(deserializeLittleEndianChar())
+                    .setIgnoredZeroB(deserializeLittleEndianChar())
+                    .setIgnoredZeroC(deserializeLittleEndianChar())
+                    .setIgnoredZeroD(deserializeLittleEndianChar())
+                    .setGuidAncestor(deserializeGUID())
+                    .setCrcName(deserializeLittleEndianInt())
+                    .setFcrHashedChunkList(deserializeFileChunkReference64x32())
+                    .setFcrTransactionLog(deserializeFileChunkReference64x32())
+                    .setFcrFileNodeListRoot(deserializeFileChunkReference64x32())
+                    .setFcrFreeChunkList(deserializeFileChunkReference64x32())
+                    .setCbExpectedFileLength(deserializeLittleEndianLong())
+                    .setCbFreeSpaceInFreeChunkList(deserializeLittleEndianLong())
+                    .setGuidFileVersion(deserializeGUID())
+                    .setnFileVersionGeneration(deserializeLittleEndianLong())
+                    .setGuidDenyReadFileVersion(deserializeGUID())
+                    .setGrfDebugLogFlags(deserializeLittleEndianInt())
+                    .setFcrDebugLogA(deserializeFileChunkReference64x32())
+                    .setFcrDebugLogB(deserializeFileChunkReference64x32())
+                    .setBuildNumberCreated(deserializeLittleEndianInt())
+                    .setBuildNumberLastWroteToFile(deserializeLittleEndianInt())
+                    .setBuildNumberOldestWritten(deserializeLittleEndianInt())
+                    .setBuildNumberNewestWritten(deserializeLittleEndianInt());
+        }
         ByteBuffer reservedBytesAtEndOfHeader =
                 ByteBuffer.allocate(NUM_RESERVED_BYTES_AT_END_OF_HEADER);
         deserializeBytes(reservedBytesAtEndOfHeader);

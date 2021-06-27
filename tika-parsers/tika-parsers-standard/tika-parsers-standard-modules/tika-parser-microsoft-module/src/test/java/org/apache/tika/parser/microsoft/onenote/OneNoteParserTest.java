@@ -16,15 +16,14 @@
  */
 package org.apache.tika.parser.microsoft.onenote;
 
-import java.time.Instant;
-import java.util.Arrays;
-import java.util.List;
-
+import org.apache.tika.TikaTest;
+import org.apache.tika.metadata.Metadata;
 import org.junit.Assert;
 import org.junit.Test;
 
-import org.apache.tika.TikaTest;
-import org.apache.tika.metadata.Metadata;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 
 public class OneNoteParserTest extends TikaTest {
 
@@ -229,6 +228,20 @@ public class OneNoteParserTest extends TikaTest {
         Assert.assertTrue(metadataList.stream().anyMatch(
                 ml -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                         .equals(ml.get("Content-Type"))));
+    }
+
+    @Test
+    public void testOneNoteMultiplePages() throws Exception {
+        String filePath = "testOneNoteMultiplePages.one";
+        List<Metadata> metadataList = getRecursiveMetadata(filePath);
+
+        Assert.assertTrue(metadataList.stream().anyMatch(
+                ml -> "application/onenote; format=one"
+                        .equals(ml.get("Content-Type"))));
+
+        Metadata metadata = new Metadata();
+        String txt = getText(filePath, metadata);
+        Assert.assertTrue(txt.contains("Section1Page2Content"));
     }
 
     private void assertNoJunk(String txt) {

@@ -16,19 +16,7 @@
  */
 package org.apache.tika.parser.microsoft.onenote;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.time.Instant;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-
 import org.apache.commons.lang3.tuple.Pair;
-import org.xml.sax.ContentHandler;
-import org.xml.sax.SAXException;
-
 import org.apache.tika.exception.TikaException;
 import org.apache.tika.io.TemporaryResources;
 import org.apache.tika.io.TikaInputStream;
@@ -38,6 +26,17 @@ import org.apache.tika.mime.MediaType;
 import org.apache.tika.parser.AbstractParser;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.sax.XHTMLContentHandler;
+import org.xml.sax.ContentHandler;
+import org.xml.sax.SAXException;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * OneNote tika parser capable of parsing Microsoft OneNote files.
@@ -80,7 +79,7 @@ public class OneNoteParser extends AbstractParser {
             OneNoteDocument oneNoteDocument =
                     createOneNoteDocumentFromDirectFileResource(oneNoteDirectFileResource);
 
-            if (!oneNoteDocument.header.isLegacy()) {
+//            if (!oneNoteDocument.header.isLegacy()) {
                 metadata.set("buildNumberCreated",
                         "0x" + Long.toHexString(oneNoteDocument.header.buildNumberCreated));
                 metadata.set("buildNumberLastWroteToFile",
@@ -147,11 +146,11 @@ public class OneNoteParser extends AbstractParser {
                     metadata.set("lastModified",
                             String.valueOf(oneNoteTreeWalker.getLastModified()));
                 }
-            } else {
-                OneNoteLegacyDumpStrings dumpStrings =
-                        new OneNoteLegacyDumpStrings(oneNoteDirectFileResource, xhtml);
-                dumpStrings.dump();
-            }
+//            } else {
+//                OneNoteLegacyDumpStrings dumpStrings =
+//                        new OneNoteLegacyDumpStrings(oneNoteDirectFileResource, xhtml);
+//                dumpStrings.dump();
+//            }
             xhtml.endDocument();
         }
     }
@@ -199,7 +198,7 @@ public class OneNoteParser extends AbstractParser {
         // First parse out the header.
         oneNoteDocument.header = oneNotePtr.deserializeHeader();
 
-        if (!oneNoteDocument.header.isLegacy()) {
+        if (!oneNoteDocument.header.isLegacy() || oneNoteDocument.header.buildNumberLastWroteToFile > 0) {
             // Now that we parsed the header, the "root file node list"
             oneNotePtr.reposition(oneNoteDocument.header.fcrFileNodeListRoot);
             FileNodePtr curPath = new FileNodePtr();
