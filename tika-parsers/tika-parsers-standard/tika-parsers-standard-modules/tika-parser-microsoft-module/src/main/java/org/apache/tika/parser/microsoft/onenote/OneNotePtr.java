@@ -53,6 +53,17 @@ class OneNotePtr {
     private static final byte[] IFNDF =
             new byte[]{60, 0, 105, 0, 102, 0, 110, 0, 100, 0, 102, 0, 62, 0};
     private static final String PACKAGE_STORAGE_FILE_FORMAT_GUID = "{638DE92F-A6D4-4BC1-9A36-B3FC2511A5B7}";
+    private static final String GUID_CELL_SCHEMA_ID_ONE = "{1F937CB4-B26F-445F-B9F8-17E20160E461}";
+    private static final String GUID_CELL_SCHEMA_ID_ONETOC = "{E4DBFD38-E5C7-408B-A8A1-0E7B421E1F5F}";
+    private static final int SOH_HEADER_TYPE = 2;
+    private static final int SOH_HEADER_TYPE_BITS = 2;
+    private static final int SOH_32BIT_TYPE_BITS = 14;
+    private static final int SOH_32BIT_LENGTH_BITS = 15;
+    private static final int SOH_16BIT_TYPE_BITS = 6;
+    private static final int SOH_16BIT_LENGTH_BITS = 7;
+    private static final int SOH_16BIT_MAX_LENGTH = 127;
+    private static final int SOH_32BIT_MAX_LENGTH = 32767;
+
     int indentLevel = 0;
 
     long offset;
@@ -77,6 +88,18 @@ class OneNotePtr {
         this.indentLevel = oneNotePtr.indentLevel;
     }
 
+    public StreamObjectHeaderType peekStreamObjectHeaderType() throws IOException {
+        long initialOffset = offset;
+        ByteBuffer bb = ByteBuffer.allocate(1);
+        deserializeBytes(bb);
+        if (bb.array().length <= 0) {
+            return null;
+        }
+        int nextInt = new BitUtils(bb.array()).getNextInteger(2);
+        reposition(initialOffset);
+        return StreamObjectHeaderType.of(nextInt);
+    }
+
     public OneNoteHeader deserializeHeader() throws IOException, TikaException {
         OneNoteHeader data = new OneNoteHeader();
         data.setGuidFileType(deserializeGUID())
@@ -88,15 +111,35 @@ class OneNotePtr {
             if (rgbReserved != 0) {
                 throw new TikaException("MS-ONESTORE 2.8.1 - rgbReserved must be 0.");
             }
-            ByteBuffer ps = ByteBuffer.allocate(4);
-            deserializeBytes(ps);
-            BitUtils bitUtils = new BitUtils(ps.array());
-            int headerType = bitUtils.getNextInteger(2);
-            int compound = bitUtils.getNextInteger(1);
-            System.out.println(Integer.toBinaryString((ps.get(0) & 0xFF) + 0x100).substring(1));
-            System.out.println(Integer.toBinaryString((ps.get(1) & 0xFF) + 0x100).substring(1));
-            System.out.println(Integer.toBinaryString((ps.get(2) & 0xFF) + 0x100).substring(1));
-            System.out.println(Integer.toBinaryString((ps.get(3) & 0xFF) + 0x100).substring(1));
+            StreamObjectHeader packagingStartSoh = deserializeStreamObjectHeaderStart32Bit();
+            ByteBuffer bb = ByteBuffer.allocate((int)packagingStartSoh.length - Short.SIZE);
+            deserializeBytes(bb);
+            byte [] storageIndexExtendedGUID = bb.array();
+            GUID guidCellSchemaId = deserializeGUID();
+            if (GUID_CELL_SCHEMA_ID_ONE.equals(guidCellSchemaId.toString())) {
+
+            } else if (GUID_CELL_SCHEMA_ID_ONETOC.equals(guidCellSchemaId.toString())) {
+
+            } else {
+                throw new TikaException("Unexpected guidCellSchemaId. Should be either " + GUID_CELL_SCHEMA_ID_ONE + " " + GUID_CELL_SCHEMA_ID_ONETOC);
+            }
+
+            // 2.2.1.12 data element package
+            StreamObjectHeader dataElementPackageStart = deserializeStreamObjectHeaderStart16Bit();
+            char dataElementReservedByte = deserializeLittleEndianChar();
+            if (dataElementReservedByte != 0) {
+                throw new TikaException("Unexpected dataElementReservedByte. Expected a zero'd out byte but instead was " + dataElementReservedByte);
+            }
+
+            StreamObjectHeaderType nextType = peekStreamObjectHeaderType();
+            if (StreamObjectHeaderType.SOH_START_16 == nextType) {
+                StreamObjectHeader soh = deserializeStreamObjectHeaderStart16Bit();
+                System.out.println(soh);
+            } else if (StreamObjectHeaderType.SOH_START_32 == nextType) {
+                StreamObjectHeader soh = deserializeStreamObjectHeaderStart32Bit();
+                System.out.println(soh);
+            }
+
             System.out.println("");
         } else {
             data.setFfvLastCodeThatWroteToThisFile(deserializeLittleEndianInt())
@@ -137,6 +180,52 @@ class OneNotePtr {
                 ByteBuffer.allocate(NUM_RESERVED_BYTES_AT_END_OF_HEADER);
         deserializeBytes(reservedBytesAtEndOfHeader);
         return data;
+    }
+
+    private StreamObjectHeader deserializeStreamObjectHeaderStart32Bit() throws IOException, TikaException {
+        StreamObjectHeader result = new StreamObjectHeader();
+        ByteBuffer headerByteBuffer = ByteBuffer.allocate(4);
+        deserializeBytes(headerByteBuffer);
+        int headerIntVal = Integer.reverse(Integer.reverseBytes(new BitUtils(headerByteBuffer.array()).getNextInteger(32)));
+        result.headerType = Integer.reverse(headerIntVal >>> 30);
+        result.compound = (headerIntVal >>> 29 & 0x1) > 0;
+        result.type = Integer.reverse(headerIntVal >>> 15 & 0x3FFF) >>> 18;
+        result.length = Integer.reverse(headerIntVal & 0x7FFF) >>> 17;
+        return result;
+    }
+
+    private StreamObjectHeader deserializeStreamObjectHeaderStart16Bit() throws TikaException, IOException {
+        StreamObjectHeader result = new StreamObjectHeader();
+        ByteBuffer headerByteBuffer = ByteBuffer.allocate(2);
+        deserializeBytes(headerByteBuffer);
+        int headerIntVal = Integer.reverse(Short.reverseBytes((short)new BitUtils(headerByteBuffer.array()).getNextInteger(16))) >> 16;
+        result.headerType = Integer.reverse(headerIntVal >>> 14);
+        result.compound = (headerIntVal >>> 13 & 0x1) > 0;
+        result.type = Integer.reverse(headerIntVal >>> 7 & 0x3F) >>> 26;
+        result.length = Integer.reverse(headerIntVal & 0x7F) >>> 25;
+        return result;
+    }
+
+    private StreamObjectHeader deserializeStreamObjectHeaderEnd16Bit() throws TikaException, IOException {
+        StreamObjectHeader result = new StreamObjectHeader();
+        ByteBuffer headerByteBuffer = ByteBuffer.allocate(2);
+        deserializeBytes(headerByteBuffer);
+        int headerIntVal = Integer.reverse(Short.reverseBytes((short)new BitUtils(headerByteBuffer.array()).getNextInteger(16))) >> 16;
+        result.headerType = Integer.reverse(headerIntVal >>> 14);
+        // TODO
+        result.length = Integer.reverse(headerIntVal & 0x3FFF) >>> 25;
+        return result;
+    }
+
+    private StreamObjectHeader deserializeStreamObjectHeaderEnd8Bit() throws TikaException, IOException {
+        StreamObjectHeader result = new StreamObjectHeader();
+        ByteBuffer headerByteBuffer = ByteBuffer.allocate(1);
+        deserializeBytes(headerByteBuffer);
+        int headerIntVal = Integer.reverse(Short.reverseBytes((short)new BitUtils(headerByteBuffer.array()).getNextInteger(8))) >> 24;
+        result.headerType = Integer.reverse(headerIntVal >>> 24);
+        // TODO
+        result.length = Integer.reverse(headerIntVal & 0x6) >>> 25;
+        return result;
     }
 
     private GUID deserializeGUID() throws IOException {
