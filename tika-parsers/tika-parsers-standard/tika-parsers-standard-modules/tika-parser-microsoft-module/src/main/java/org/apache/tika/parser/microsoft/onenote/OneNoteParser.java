@@ -198,6 +198,8 @@ public class OneNoteParser extends AbstractParser {
         // First parse out the header.
         oneNoteDocument.header = oneNotePtr.deserializeHeader();
 
+
+
         if (!oneNoteDocument.header.isLegacy() || oneNoteDocument.header.buildNumberLastWroteToFile > 0) {
             // Now that we parsed the header, the "root file node list"
             oneNotePtr.reposition(oneNoteDocument.header.fcrFileNodeListRoot);
