@@ -31,6 +31,14 @@ import org.apache.tika.parser.pdf.image.ImageGraphicsEngineFactory;
  * <li>Passing to PDFParser through a ParseContext: context.set(PDFParserConfig.class, config);</li>
  * </ol>
  * <p/>
+ * <b>TIKA-4658 audit note:</b> every getter/setter below is a direct, 1:1 accessor for its own
+ * field: none of them merely duplicate a value already exposed through another accessor on this
+ * class. (The one historical exception -- flat {@code ocr*} convenience accessors that duplicated
+ * {@link #getOcr()}/{@link #setOcr(OcrConfig)} -- was already removed; see the note above {@link
+ * #getOcr()}.) All of these accessors are also load-bearing for JSON bean (de)serialization of
+ * this config (see {@code org.apache.tika.serialization.ParseContextUtils} and {@code
+ * org.apache.tika.config.loader.TikaLoader}), so none are safe to remove without a JSON migration
+ * path.
  */
 public class PDFParserConfig implements Serializable {
 
