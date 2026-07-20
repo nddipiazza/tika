@@ -26,6 +26,7 @@ import org.apache.commons.compress.archivers.zip.ZipFile;
 
 import org.apache.tika.detect.zip.StreamingDetectContext;
 import org.apache.tika.detect.zip.ZipContainerDetector;
+import org.apache.tika.io.BoundedInputStream;
 import org.apache.tika.io.TikaInputStream;
 import org.apache.tika.mime.MediaType;
 import org.apache.tika.parser.iwork.IWorkPackageParser;
@@ -33,6 +34,8 @@ import org.apache.tika.parser.iwork.iwana.IWork13PackageParser;
 import org.apache.tika.parser.iwork.iwana.IWork18PackageParser;
 
 public class IWorkDetector implements ZipContainerDetector {
+
+    private static final int MAX_MAIN_ENTRY_DECODE_SIZE = 20 * 1024 * 1024;
 
 
     private static MediaType detectIWork13(ZipFile zip) {
@@ -104,6 +107,16 @@ public class IWorkDetector implements ZipContainerDetector {
         if (mt != null) {
             return mt;
         }
+        if (IWork13PackageParser.IWORK13_MAIN_ENTRY.equals(name)) {
+            // Don't return this immediately: a Keynote 13 file's uniquely
+            // identifying Index/MasterSlide.iwa or Index/Slide.iwa entries
+            // may not have been seen yet, and those filename-based signals
+            // must take priority. Cache the content-based candidate and only
+            // use it in streamingDetectFinal(), once all entries (or at least
+            // whichever came first) have been examined.
+            entryNames.candidateMainEntryType = IWork13PackageParser.IWork13DocumentType
+                    .detectFromMainEntryBytes(new BoundedInputStream(MAX_MAIN_ENTRY_DECODE_SIZE, zis));
+        }
         return null;
     }
 
@@ -115,6 +128,9 @@ public class IWorkDetector implements ZipContainerDetector {
         }
         // general iwork 13
         if (entryNames.names.contains(IWork13PackageParser.IWORK13_MAIN_ENTRY)) {
+            if (entryNames.candidateMainEntryType != null) {
+                return entryNames.candidateMainEntryType;
+            }
             return IWork13PackageParser.IWork13DocumentType.UNKNOWN13.getType();
         }
         //general iworks
@@ -126,5 +142,6 @@ public class IWorkDetector implements ZipContainerDetector {
 
     private static class EntryNames {
         Set<String> names = new HashSet<>();
+        MediaType candidateMainEntryType;
     }
 }

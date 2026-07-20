@@ -429,12 +429,12 @@ public class TestContainerAwareDetector extends MultiThreadedTikaTest {
     public void testDetectIWork2013() throws Exception {
         assertTypeByData("testKeynote2013.key",
                 IWork13PackageParser.IWork13DocumentType.KEYNOTE13.getType().toString());
-        // Without decoding the Document snappy stream, we can't tell the
-        //  difference between these two just based on the zip entries
+        // TIKA-4464: decoding the Document.iwa Snappy/protobuf stream lets us
+        // tell the difference between these two based on content alone.
         assertTypeByData("testNumbers2013.numbers",
-                IWork13PackageParser.IWork13DocumentType.UNKNOWN13.getType().toString());
+                IWork13PackageParser.IWork13DocumentType.NUMBERS13.getType().toString());
         assertTypeByData("testPages2013.pages",
-                IWork13PackageParser.IWork13DocumentType.UNKNOWN13.getType().toString());
+                IWork13PackageParser.IWork13DocumentType.PAGES13.getType().toString());
     }
 
     @Test

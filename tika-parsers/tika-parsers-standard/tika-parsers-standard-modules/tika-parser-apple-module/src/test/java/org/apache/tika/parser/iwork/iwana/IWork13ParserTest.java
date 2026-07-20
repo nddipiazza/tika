@@ -63,18 +63,14 @@ public class IWork13ParserTest extends TikaTest {
 
     @Test
     public void testParseNumbers13() throws Exception {
-        ;
         Metadata metadata = new Metadata();
         ContentHandler handler = new BodyContentHandler();
         try (TikaInputStream tis = getResourceAsStream("/test-documents/testNumbers2013.numbers")) {
             iWorkParser.parse(tis, handler, metadata, parseContext);
         }
 
-        // Currently parsing is a no-op, and we can't get the type without
-        //  decoding the Snappy stream
-        // TODO Test properly when a full Parser is added
         assertEquals(
-                IWork13PackageParser.IWork13DocumentType.UNKNOWN13.getType().toString(),
+                IWork13PackageParser.IWork13DocumentType.NUMBERS13.getType().toString(),
                 metadata.get(Metadata.CONTENT_TYPE));
         assertEquals("preview.jpg", handler.toString().trim());
     }
@@ -87,13 +83,31 @@ public class IWork13ParserTest extends TikaTest {
             iWorkParser.parse(tis, handler, metadata, parseContext);
         }
 
-        // Currently parsing is a no-op, and we can't get the type without
-        //  decoding the Snappy stream
-        // TODO Test properly when a full Parser is added
         assertEquals(
-                IWork13PackageParser.IWork13DocumentType.UNKNOWN13.getType().toString(),
+                IWork13PackageParser.IWork13DocumentType.PAGES13.getType().toString(),
                 metadata.get(Metadata.CONTENT_TYPE));
         assertEquals("preview.jpg", handler.toString().trim());
+    }
+
+    @Test
+    public void testDetectNumbers13WithoutFileName() throws Exception {
+        // Detection (via AutoDetectParser/Tika.detect) should identify the
+        // specific Numbers media type from content alone, i.e. without any
+        // filename/extension hint -- this is the scenario reported in TIKA-4464.
+        Metadata metadata = new Metadata();
+        try (TikaInputStream tis = getResourceAsStream("/test-documents/testNumbers2013.numbers")) {
+            assertEquals("application/vnd.apple.numbers.13",
+                    ((org.apache.tika.parser.AutoDetectParser) AUTO_DETECT_PARSER).getDetector().detect(tis, metadata, parseContext).toString());
+        }
+    }
+
+    @Test
+    public void testDetectPages13WithoutFileName() throws Exception {
+        Metadata metadata = new Metadata();
+        try (TikaInputStream tis = getResourceAsStream("/test-documents/testPages2013.pages")) {
+            assertEquals("application/vnd.apple.pages.13",
+                    ((org.apache.tika.parser.AutoDetectParser) AUTO_DETECT_PARSER).getDetector().detect(tis, metadata, parseContext).toString());
+        }
     }
 
     @Test
