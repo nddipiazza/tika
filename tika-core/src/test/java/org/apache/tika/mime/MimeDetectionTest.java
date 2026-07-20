@@ -90,6 +90,11 @@ public class MimeDetectionTest {
         // Carries a .xml extension, so magic must win over the *.xml glob and it must
         // NOT be routed to application/xml / the XML parser. See TIKA-4747.
         testFile("application/vnd.android.axml", "test-android-binary.xml");
+
+        // A valid PDF preceded by a long (>512, <=1024 byte) print-shop job-ticket
+        // style "%%KEY: value" preamble before the "%PDF-" marker must still be
+        // detected as application/pdf rather than text/x-matlab. See TIKA-4782.
+        testFile("application/pdf", "test-pdf-with-print-job-preamble-tika-4782.pdf");
     }
 
     @Test
