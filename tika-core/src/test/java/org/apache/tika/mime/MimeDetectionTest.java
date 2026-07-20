@@ -90,6 +90,11 @@ public class MimeDetectionTest {
         // Carries a .xml extension, so magic must win over the *.xml glob and it must
         // NOT be routed to application/xml / the XML parser. See TIKA-4747.
         testFile("application/vnd.android.axml", "test-android-binary.xml");
+
+        // Animated AVIF ("ftypavis" major brand) was previously misdetected as
+        // video/quicktime because no magic rule recognized the "avis" brand and
+        // fell through to the generic "ftyp" quicktime rule. See TIKA-4509.
+        testFile("image/avif-sequence", "testAVIF-animation-tika-4509.avif");
     }
 
     @Test

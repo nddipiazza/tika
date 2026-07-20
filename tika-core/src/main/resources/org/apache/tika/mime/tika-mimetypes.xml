@@ -6561,6 +6561,18 @@
     </magic>
     <glob pattern="*.avif"/>
   </mime-type>
+  <mime-type type="image/avif-sequence">
+    <!-- An animated/multi-image AVIF ("avis" major brand), previously
+      misdetected as video/quicktime since no magic rule recognized the
+      "ftypavis" brand. See TIKA-4509. -->
+    <_comment>AV1 Image File with animation</_comment>
+    <acronym>AVIF</acronym>
+    <tika:link>https://en.wikipedia.org/wiki/AV1#AV1_Image_File_Format_(AVIF)</tika:link>
+    <magic priority="60">
+      <match value="ftypavis" type="string" offset="4"/>
+    </magic>
+    <sub-class-of type="image/avif" />
+  </mime-type>
   <mime-type type="image/heif">
     <_comment>HEIF - High Efficiency Image File</_comment>
     <acronym>HEIF</acronym>
